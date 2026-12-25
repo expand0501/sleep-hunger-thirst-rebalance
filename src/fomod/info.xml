@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fomod>
+  <Name>Sleep, Hunger and Thirst Rebalance</Name>
+  <Author>Expand</Author>
+  <Version>0.1.0</Version>
+  <Description>Hunger and thirst damage and the sleep threshold are set in MCM. The installer chooses the hunger and thirst penalties of medical items.
+
+Урон от голода и жажды и порог сна настраиваются в MCM. Установщик выбирает штрафы к сытости и жажде от медикаментов.</Description>
+</fomod>

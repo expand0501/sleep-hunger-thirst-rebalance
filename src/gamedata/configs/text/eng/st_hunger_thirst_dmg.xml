@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="windows-1251"?>
+
+<!-- Sleep, Hunger and Thirst Rebalance by Expand -->
+<string_table>
+	<string id="ui_mcm_menu_hunger_thirst_dmg">
+		<text>Sleep, Hunger, Thirst</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_title">
+		<text>Sleep, Hunger and Thirst Rebalance</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_author">
+		<text>by Expand</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_desc">
+		<text>Choose how early and how fast thirst and hunger take your health (Normal = G.A.M.M.A. 0.9.5.1), and how tired you must be to sleep.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_enabled">
+		<text>Change hunger and thirst damage</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_enabled_desc">
+		<text>Off: hunger and thirst damage work exactly as in G.A.M.M.A. Does not affect the sleep setting.</text>
+	</string>
+
+	<string id="ui_mcm_hunger_thirst_dmg_thirst_enabled">
+		<text>Change thirst damage</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_thirst_enabled_desc">
+		<text>On: thirst takes health and stamina equally fast at any FPS. Off: G.A.M.M.A.'s own thirst damage, whatever the preset; there it gets slower when your FPS is low. Thirst itself must be on in the game difficulty (gameplay) options.</text>
+	</string>
+
+	<string id="ui_mcm_hunger_thirst_dmg_hunger_enabled">
+		<text>Change hunger damage</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_hunger_enabled_desc">
+		<text>Off: G.A.M.M.A.'s own hunger damage, whatever the preset. Time that passes at once without sleep (reading, fast travel) always costs G.A.M.M.A.'s own hunger damage.</text>
+	</string>
+
+	<string id="ui_mcm_hunger_thirst_dmg_debug">
+		<text>Debug log</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_debug_desc">
+		<text>Every 10 seconds writes your water and food left and the health they took to the log (lines starting with [HTD], Anomaly\appdata\logs).</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_balance_title">
+		<text>Balance</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_balance">
+		<text>Balance preset</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_balance_desc">
+		<text>How early and how fast thirst and hunger take health. Easy: damage starts later and is weaker. Normal: like G.A.M.M.A.: thirst below 40% water, hunger below 20% food. Hard: damage starts earlier and is stronger, so carry water and food.</text>
+	</string>
+	<string id="ui_mcm_lst_hunger_thirst_dmg_easy">
+		<text>Easy</text>
+	</string>
+	<string id="ui_mcm_lst_hunger_thirst_dmg_normal">
+		<text>Normal</text>
+	</string>
+	<string id="ui_mcm_lst_hunger_thirst_dmg_hard">
+		<text>Hard</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_custom_balance">
+		<text>Custom balance</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_custom_balance_desc">
+		<text>Off: the preset decides. On: the sliders are shown and decide.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_water_start">
+		<text>Thirst damage below (% water left)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_water_start_desc">
+		<text>You lose health while you have less water left than this. 100% = just drank, 0% = maximum thirst. Higher = damage starts earlier. In G.A.M.M.A. the thirst icon appears at 80%, turns yellow at 60%, orange at 40% and red at 20%.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_thirst_damage">
+		<text>Thirst damage strength (x)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_thirst_damage_desc">
+		<text>How fast thirst takes health, compared with G.A.M.M.A. at 60 FPS. At 1: about 16% health per minute at 40% water left, 33% at 0%. 0 = thirst never takes health.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_food_start">
+		<text>Hunger damage below (% food left)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_food_start_desc">
+		<text>You lose health while you have less food left than this. 100% = full, 0% = starving. Higher = damage starts earlier. Damage grows from zero at this level to its maximum at 0%.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_hunger_damage">
+		<text>Hunger damage strength (x)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_hunger_damage_desc">
+		<text>How fast hunger takes health, compared with G.A.M.M.A. At 1: up to 3.6% health per game hour at 0% food left. 0 = hunger takes no health, except when time passes at once without sleep (reading, fast travel).</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_debug_title">
+		<text>Debug</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_sleep_title">
+		<text>Sleep</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_sleep_required">
+		<text>Tiredness needed to sleep (%)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_sleep_required_desc">
+		<text>How tired you must be before the game lets you sleep. Lower = you can sleep sooner; 0 = any time. 50 is the stock value. Shelter, bleeding and radiation rules still apply. With high values you feel tired before you may sleep: stamina drains above 62.5% and vision blurs above 75%.</text>
+	</string>
+</string_table>

@@ -1,0 +1,498 @@
+--------------------------------------------------------------------------------
+-- Sleep, Hunger and Thirst Rebalance by Expand: hunger and thirst damage (for G.A.M.M.A.)
+--
+-- An MCM preset (or sliders) sets with how much water and food left hunger and
+-- thirst start to take health, and how strong that health drain is.
+--
+-- Thirst (actor_status_thirst.script, G.A.M.M.A. Sleep Balance / G.A.M.M.A. UI):
+--   thirst 0..10000 (hidden local, no setter). GAMMA drains health above a
+--   fixed local threshold inside its actor_on_update. We replace
+--   actor_status_thirst.actor_on_update (create(), called by game_difficulties
+--   on_game_load, registers it by module name, so it registers ours) with a
+--   version that keeps GAMMA's thirst growth (+30 every 300 game seconds, fed
+--   through actor_status_thirst.actor_on_item_use with a fake section, like
+--   Dynamic Anomalies Overhaul does) and GAMMA's stamina drain, and applies our
+--   own health drain: GAMMA's curve, with our start and strength. Both drains
+--   are the same at any FPS and as fast as GAMMA's at 60 FPS. GAMMA's
+--   constants are read from the original function's upvalues when the debug
+--   library allows it (fallback: GAMMA 0.9.5.1 values).
+--   Off in MCM = the original function runs unchanged.
+--
+-- Hunger: the engine (CActorCondition::UpdateSatiety) drains health below
+--   satiety_critical (actor.ltx) and gives a little regen above it; Lua can't
+--   change that value. We compute the engine's satiety health change from the
+--   exported V_SatietyHealth / SatietyCritical and add the difference to the
+--   drain we want (per game second, like the engine). Normal preset = exactly
+--   the engine's behavior.
+--
+-- Log tag: [HTD]
+--------------------------------------------------------------------------------
+
+local MCM_ID = "hunger_thirst_dmg"
+local DATA_KEY = "hunger_thirst_dmg"
+local DATA_VERSION = 1
+local TICK_SECTION = "htd_thirst_tick"   -- eat_thirstiness = 0.03 -> +30 thirst
+
+-- water_start / food_start: % water / food left where the health drain starts
+-- thirst_damage / hunger_damage: x GAMMA's health drain
+presets = {
+	easy   = { water_start = 20, thirst_damage = 0.5, food_start = 10, hunger_damage = 0.7 },
+	normal = { water_start = 40, thirst_damage = 1,   food_start = 20, hunger_damage = 1 },   -- GAMMA 0.9.5.1
+	hard   = { water_start = 50, thirst_damage = 1.7, food_start = 30, hunger_damage = 1.85 },
+}
+
+-- defaults (used without MCM)
+defaults = {
+	enabled        = true,
+	thirst_enabled = true,
+	hunger_enabled = true,
+	balance        = "normal",
+	custom_balance = false,
+	debug          = false,
+}
+for key, value in pairs(presets.normal) do defaults[key] = value end
+
+local INTERVAL = 250         -- ms between updates
+local SKIP_DT = 600          -- game s in one update: more is a time skip (sleep, reading, fast travel)
+local SKIP_MIN_HEALTH = 0.1  -- hunger damage added by us for a sleep stops here
+local MAX_REAL_DT = 1        -- s, cap after pauses and loading
+-- GAMMA drains a fixed amount in the first frame after 100 ms: every 7th frame at 60 FPS, not every 6th
+local GAMMA_60FPS = 6 / 7
+local DEBUG_PERIOD = 10000   -- ms between debug lines
+
+local tonumber, tostring, type = tonumber, tostring, type
+local sformat = string.format
+local abs = math.abs
+
+-- GAMMA 0.9.5.1 thirst constants (replaced by the installed script's values when readable)
+local c_drink_chk = 300      -- game seconds between thirst steps
+local c_up_drink = 30        -- thirst per step (our fake section gives 30)
+local c_sb1 = 2000           -- start_blur_1: GAMMA's drains are proportional to thirst above this
+local c_sb2 = 4000           -- start_blur_2: GAMMA's stamina drain starts here
+local c_pwr_rate = -0.0001
+local c_rng = 0.08
+local hp_k = 8e-7            -- health per real second per thirst point (= -pwr_rate * rng / 10)
+
+-- settings
+local enabled = defaults.enabled
+local thirst_on = defaults.thirst_enabled
+local thirst_pts = 10000 - defaults.water_start * 100
+local thirst_mult = defaults.thirst_damage
+local hunger_on = defaults.hunger_enabled
+local hunger_sat = defaults.food_start / 100
+local hunger_mult = defaults.hunger_damage
+local debug_log = defaults.debug
+
+-- state
+local patched = false
+local thirst_ok = false          -- replacement installed
+local orig_thirst_update
+local tick_item
+
+local thirst_next = 0            -- time_global of next thirst update
+local thirst_last_tg             -- time_global of last thirst update
+local thirst_prev_time           -- CTime of last thirst update (value object, session only)
+local chk_acc                    -- game seconds since last thirst step (saved)
+
+local hunger_next = 0
+local hunger_prev_time
+local hunger_prev_s
+local hunger_sleep              -- after a sleep: 1 = wait one update, 2 = add our damage for it now
+local c_vh, c_sc                 -- engine satiety_health_v / satiety_critical (read per load)
+
+local thirst_dbg_next, hunger_dbg_next = 0, 0
+local thirst_dbg_hp, hunger_dbg_hp = 0, 0
+
+-- Anomaly's printf only fills in %s, so format here and pass one string
+local function log(fmt, ...)
+	printf("[HTD] %s", sformat(fmt, ...))
+end
+
+local function dbg(fmt, ...)
+	if debug_log then
+		printf("[HTD] %s", sformat(fmt, ...))
+	end
+end
+
+--------------------------------------------------------------------------------
+-- Settings
+--------------------------------------------------------------------------------
+local function get_config(key)
+	if ui_mcm then
+		local v = ui_mcm.get(MCM_ID .. "/" .. key)
+		if v ~= nil then return v end
+	end
+	return defaults[key]
+end
+
+local function apply_options()
+	-- hidden sliders can hold stale values: only the preset table counts then
+	local preset = not get_config("custom_balance") and (presets[get_config("balance")] or presets.normal)
+	local function num(key)
+		return preset and preset[key] or tonumber(get_config(key)) or defaults[key]
+	end
+	enabled = get_config("enabled") and true or false
+	thirst_on = get_config("thirst_enabled") and true or false
+	thirst_pts = 10000 - num("water_start") * 100
+	thirst_mult = num("thirst_damage")
+	hunger_on = get_config("hunger_enabled") and true or false
+	hunger_sat = num("food_start") / 100
+	hunger_mult = num("hunger_damage")
+	debug_log = get_config("debug") and true or false
+end
+
+local function god_mode()
+	return get_console_cmd(1, "g_god") and true or false
+end
+
+--------------------------------------------------------------------------------
+-- Thirst
+--------------------------------------------------------------------------------
+-- upvalues of a Lua function by name (empty table when the debug library is missing)
+local function read_upvalues(f)
+	local out = {}
+	local d = rawget(_G, "debug")
+	local getupvalue = type(d) == "table" and d.getupvalue
+	if type(getupvalue) ~= "function" or type(f) ~= "function" then
+		return out
+	end
+	for i = 1, 100 do
+		local name, val = getupvalue(f, i)
+		if name == nil then break end
+		out[name] = val
+	end
+	return out
+end
+
+local function read_thirst_constants(f)
+	local up = read_upvalues(f)
+	local function pick(name, cur)
+		local v = up[name]
+		if type(v) == "number" then return v end
+		return cur
+	end
+	c_drink_chk = pick("drink_chk", c_drink_chk)
+	c_up_drink = pick("up_drink", c_up_drink)
+	c_sb1 = pick("start_blur_1", c_sb1)
+	c_sb2 = pick("start_blur_2", c_sb2)
+	c_pwr_rate = pick("pwr_rate", c_pwr_rate)
+	c_rng = pick("rng_factor", c_rng)
+	hp_k = -c_pwr_rate * c_rng / 10
+	if hp_k <= 0 then hp_k = 8e-7 end
+	if c_drink_chk <= 0 then c_drink_chk = 300 end
+	if up.drink_chk == nil then
+		log("GAMMA thirst constants not readable, using GAMMA 0.9.5.1 values")
+	end
+	if c_up_drink ~= 30 then
+		log("NOTE: installed thirst step is %s, ours is 30 per %s game seconds", tostring(c_up_drink), tostring(c_drink_chk))
+	end
+end
+
+local function fake_section(self)
+	return self.sec
+end
+
+-- game seconds since GAMMA's last thirst step when we have no saved value
+local function initial_chk(now)
+	local up = read_upvalues(orig_thirst_update)
+	local last = up.last_drink_chk
+	if type(last) == "userdata" then
+		local ok, d = pcall(now.diffSec, now, last)
+		if ok and type(d) == "number" then
+			if d < 0 then d = 0 end
+			return d
+		end
+	end
+	return c_drink_chk  -- like GAMMA without a saved check time: step now
+end
+
+-- replaces actor_status_thirst.actor_on_update
+local function thirst_update(...)
+	if not (enabled and thirst_on) then
+		-- GAMMA's function keeps its own step timer meanwhile; resync from it when turned back on
+		thirst_last_tg, thirst_prev_time, chk_acc = nil, nil, nil
+		return orig_thirst_update(...)
+	end
+
+	-- The game's callback always passes arguments. A call without any comes from another mod that has just set thirst
+	-- (Soulslike's respawn) and expects GAMMA's step and screen effect refresh at once.
+	local direct = select("#", ...) == 0
+	local tg = time_global()
+	if tg < thirst_next and not direct then return end
+	thirst_next = tg + INTERVAL
+
+	local actor = db.actor
+	if not actor then return end
+	local dt = thirst_last_tg and (tg - thirst_last_tg) / 1000 or 0
+	thirst_last_tg = tg
+	if dt > MAX_REAL_DT then dt = MAX_REAL_DT end
+
+	if god_mode() then return end   -- GAMMA: no thirst at all in god mode
+
+	local ast = actor_status_thirst
+	if not ast then return end
+	local thirst = ast.get_last_drink() or 0
+	local alive = actor:alive()
+
+	if alive and dt > 0 then
+		dt = dt * GAMMA_60FPS
+		-- stamina: GAMMA's drain
+		if thirst > c_sb2 and actor.power > 0 then
+			actor:change_power(c_pwr_rate * (thirst - c_sb1) * c_rng * dt)
+		end
+		-- health: GAMMA's curve, our start and strength
+		if thirst > thirst_pts and thirst > c_sb1 and thirst_mult > 0 then
+			local hp = thirst_mult * hp_k * (thirst - c_sb1) * dt
+			actor:change_health(-hp)
+			thirst_dbg_hp = thirst_dbg_hp + hp
+		end
+	end
+
+	-- thirst growth: GAMMA's step every c_drink_chk game seconds
+	local now = game.get_game_time()
+	if thirst_prev_time and chk_acc then
+		local gdt = now:diffSec(thirst_prev_time)
+		if gdt > 0 then chk_acc = chk_acc + gdt end
+	end
+	thirst_prev_time = now
+	if chk_acc == nil then
+		chk_acc = initial_chk(now)
+	end
+	if direct or chk_acc >= c_drink_chk then
+		chk_acc = 0
+		ast.actor_on_item_use(tick_item)
+	end
+
+	if debug_log and tg >= thirst_dbg_next then
+		thirst_dbg_next = tg + DEBUG_PERIOD
+		dbg("water left %.1f%% (drain below %.1f%%), health lost to thirst %.4f in last %ds, next step in %.0f game s",
+			100 - thirst / 100, 100 - thirst_pts / 100, thirst_dbg_hp, DEBUG_PERIOD / 1000, c_drink_chk - chk_acc)
+		thirst_dbg_hp = 0
+	end
+end
+
+--------------------------------------------------------------------------------
+-- Hunger
+--------------------------------------------------------------------------------
+-- engine: health change per game second from satiety s
+local function engine_rate(s)
+	local vh, sc = c_vh, c_sc
+	if s >= sc then
+		if sc >= 1 then return 0 end
+		return vh * (s - sc) / (1 - sc)
+	end
+	if sc <= 0 then return 0 end
+	return vh * (s - sc) / sc
+end
+
+-- ours: health change per game second from satiety s, given the engine's e
+local function wanted_rate(s, e)
+	if s < hunger_sat then
+		return -hunger_mult * c_vh * (hunger_sat - s) / hunger_sat
+	end
+	if e > 0 then return e end   -- keep the engine's regen
+	return 0
+end
+
+local function read_engine_hunger(actor)
+	local ca = actor:cast_Actor()
+	local cond = ca and ca:conditions()
+	if not cond then return nil end
+	c_vh = tonumber(cond:V_SatietyHealth()) or 0
+	c_sc = tonumber(cond:SatietyCritical()) or 0
+	return cond
+end
+
+local function hunger_update(actor, tg)
+	local ca = actor:cast_Actor()
+	local cond = ca and ca:conditions()
+	if not (cond and c_vh) then
+		hunger_prev_time = nil
+		return
+	end
+
+	local s = cond:GetSatiety()
+	local now = game.get_game_time()
+	local prev_time, prev_s = hunger_prev_time, hunger_prev_s
+	-- sleep: wait one update, so that the engine has applied its own hunger and damage for it
+	if hunger_sleep == 1 then
+		hunger_sleep = 2
+		return
+	end
+	local slept = hunger_sleep == 2
+	hunger_sleep = nil
+	hunger_prev_time, hunger_prev_s = now, s
+	if not prev_time then return end
+
+	local gdt = now:diffSec(prev_time)
+	if gdt <= 0 or god_mode() then return end
+	-- Any other time skip keeps the engine's damage: its source may set health back afterwards (the Flash anomaly of
+	-- Dynamic Anomalies Overhaul does), and then there is nothing left to correct.
+	if gdt > SKIP_DT and not slept then return end
+
+	-- average satiety over the step (not across eating, where it jumps)
+	local sa = s
+	if abs(s - prev_s) < 0.02 then sa = (s + prev_s) * 0.5 end
+
+	local e = engine_rate(sa)
+	local corr = (wanted_rate(sa, e) - e) * gdt
+	if corr < 0 and slept then
+		local room = actor.health - SKIP_MIN_HEALTH
+		if room < 0 then room = 0 end
+		if corr < -room then corr = -room end
+	end
+	if corr ~= 0 then
+		actor:change_health(corr)
+		hunger_dbg_hp = hunger_dbg_hp - corr
+	end
+
+	if debug_log and tg >= hunger_dbg_next then
+		hunger_dbg_next = tg + DEBUG_PERIOD
+		dbg("food left %.1f%% (drain below %.1f%%, engine %.1f%%), extra health lost to hunger %.5f in last %ds",
+			s * 100, hunger_sat * 100, c_sc * 100, hunger_dbg_hp, DEBUG_PERIOD / 1000)
+		hunger_dbg_hp = 0
+	end
+end
+
+-- Sleep: sent right after the time change, before the engine applies its hunger damage for the whole sleep in one sum.
+-- When we take less than the engine, our part has to be in that sum, or the engine's part alone could kill.
+-- (When we take more, hunger_update adds it later and stops at SKIP_MIN_HEALTH.)
+local function actor_on_sleep()
+	local actor = db.actor
+	if not (enabled and hunger_on and c_vh and hunger_prev_time) or hunger_sleep then return end
+	if not (actor and actor:alive()) or god_mode() then return end
+	local ca = actor:cast_Actor()
+	local cond = ca and ca:conditions()
+	if not cond then return end
+
+	local now = game.get_game_time()
+	local gdt = now:diffSec(hunger_prev_time)
+	if gdt <= SKIP_DT then return end
+	-- the engine lowers satiety first and uses the result for the damage
+	local s = cond:GetSatiety() - (tonumber(cond:V_Satiety()) or 0) * gdt
+	if s < 0 then s = 0 end
+	local e = engine_rate(s)
+	local corr = (wanted_rate(s, e) - e) * gdt
+	if corr <= 0 then
+		hunger_sleep = 1
+		return
+	end
+
+	actor:change_health(corr)
+	hunger_dbg_hp = hunger_dbg_hp - corr
+	hunger_prev_time, hunger_prev_s = now, s
+end
+
+local function actor_on_update()
+	if not (enabled and hunger_on) then
+		hunger_prev_time = nil
+		return
+	end
+	local tg = time_global()
+	if tg < hunger_next then return end
+	hunger_next = tg + INTERVAL
+
+	local actor = db.actor
+	if not (actor and actor:alive()) then
+		hunger_prev_time = nil
+		return
+	end
+	hunger_update(actor, tg)
+end
+
+--------------------------------------------------------------------------------
+-- Patching
+--------------------------------------------------------------------------------
+local function install_patch()
+	if patched then return end
+	patched = true
+
+	local ast = actor_status_thirst
+	if not (ast and type(ast.actor_on_update) == "function" and type(ast.actor_on_item_use) == "function"
+		and type(ast.get_last_drink) == "function") then
+		log("ERROR: actor_status_thirst functions not found; thirst damage is not changed")
+		return
+	end
+	if not ini_sys:section_exist(TICK_SECTION) then
+		log("ERROR: section [%s] missing (mod_system_hunger_thirst_dmg.ltx not loaded?); thirst damage is not changed", TICK_SECTION)
+		return
+	end
+	if ast.actor_on_update == thirst_update then return end
+
+	orig_thirst_update = ast.actor_on_update
+	read_thirst_constants(orig_thirst_update)
+	tick_item = { sec = TICK_SECTION, section = fake_section }
+	ast.actor_on_update = thirst_update
+	thirst_ok = true
+end
+
+local function thirst_feature_on()
+	local gd = game_difficulties
+	if gd and gd.get_game_factor then
+		return gd.get_game_factor("thirst") and true or false
+	end
+	return false
+end
+
+-- if the thirst feature registered the original before our patch, swap it
+local function fix_registration()
+	if not (thirst_ok and thirst_feature_on()) then return end
+	UnregisterScriptCallback("actor_on_update", orig_thirst_update)
+	RegisterScriptCallback("actor_on_update", thirst_update)
+end
+
+--------------------------------------------------------------------------------
+-- Callbacks
+--------------------------------------------------------------------------------
+local function reset_runtime()
+	thirst_next, thirst_last_tg, thirst_prev_time = 0, nil, nil
+	hunger_next, hunger_prev_time, hunger_prev_s, hunger_sleep = 0, nil, nil, nil
+	thirst_dbg_next, hunger_dbg_next = 0, 0
+	thirst_dbg_hp, hunger_dbg_hp = 0, 0
+end
+
+local function actor_on_first_update()
+	apply_options()
+	reset_runtime()
+	fix_registration()
+	local actor = db.actor
+	if not (actor and read_engine_hunger(actor)) then
+		c_vh = nil
+		log("ERROR: actor conditions not available; hunger damage is not changed")
+	end
+	log("loaded: thirst %s (GAMMA stamina drain below %.1f%% water), engine hunger drain below %.1f%% food, engine drain %s/game s",
+		thirst_ok and (thirst_feature_on() and "on" or "off (difficulty option)") or "NOT PATCHED",
+		100 - c_sb2 / 100, c_sc and c_sc * 100 or -1, tostring(c_vh))
+end
+
+local function actor_on_net_destroy()
+	reset_runtime()
+end
+
+local function save_state(m_data)
+	m_data[DATA_KEY] = { v = DATA_VERSION, chk = chk_acc }
+end
+
+local function load_state(m_data)
+	local d = m_data[DATA_KEY]
+	local chk = type(d) == "table" and tonumber(d.chk) or nil
+	if chk and chk < 0 then chk = 0 end
+	chk_acc = chk
+	reset_runtime()
+end
+
+function on_option_change()
+	apply_options()
+end
+
+function on_game_start()
+	apply_options()
+	install_patch()
+	RegisterScriptCallback("actor_on_update", actor_on_update)
+	RegisterScriptCallback("actor_on_sleep", actor_on_sleep)
+	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
+	RegisterScriptCallback("save_state", save_state)
+	RegisterScriptCallback("load_state", load_state)
+	RegisterScriptCallback("on_option_change", on_option_change)
+end

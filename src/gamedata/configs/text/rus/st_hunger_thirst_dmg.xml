@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="windows-1251"?>
+
+<!-- Sleep, Hunger and Thirst Rebalance by Expand -->
+<string_table>
+	<string id="ui_mcm_menu_hunger_thirst_dmg">
+		<text>Сон, голод и жажда</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_title">
+		<text>Ребаланс сна, голода и жажды</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_author">
+		<text>автор: Expand</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_desc">
+		<text>Выберите, как рано и как быстро жажда и голод отнимают здоровье (Обычный = как в G.A.M.M.A. 0.9.5.1) и насколько нужно устать, чтобы лечь спать.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_enabled">
+		<text>Менять урон от голода и жажды</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_enabled_desc">
+		<text>Выкл.: урон от голода и жажды работает точно как в G.A.M.M.A. На настройку сна не влияет.</text>
+	</string>
+
+	<string id="ui_mcm_hunger_thirst_dmg_thirst_enabled">
+		<text>Менять урон от жажды</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_thirst_enabled_desc">
+		<text>Вкл.: жажда отнимает здоровье и выносливость одинаково быстро при любом FPS. Выкл.: урон от жажды как в G.A.M.M.A., какой бы пресет ни был выбран; там при низком FPS он медленнее. Сама жажда должна быть включена в настройках сложности (геймплей).</text>
+	</string>
+
+	<string id="ui_mcm_hunger_thirst_dmg_hunger_enabled">
+		<text>Менять урон от голода</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_hunger_enabled_desc">
+		<text>Выкл.: урон от голода как в G.A.M.M.A., какой бы пресет ни был выбран. Если время проходит сразу и без сна (чтение, быстрое перемещение), урон от голода всегда как в G.A.M.M.A.</text>
+	</string>
+
+	<string id="ui_mcm_hunger_thirst_dmg_debug">
+		<text>Отладочный лог</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_debug_desc">
+		<text>Каждые 10 секунд записывает в лог запас воды, сытость и отнятое ими здоровье (строки с [HTD], Anomaly\appdata\logs).</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_balance_title">
+		<text>Баланс</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_balance">
+		<text>Пресет баланса</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_balance_desc">
+		<text>Как рано и как быстро жажда и голод отнимают здоровье. Лёгкий: урон начинается позже и слабее. Обычный: как в G.A.M.M.A.: жажда при запасе воды ниже 40%, голод при сытости ниже 20%. Сложный: урон начинается раньше и сильнее, берите с собой воду и еду.</text>
+	</string>
+	<string id="ui_mcm_lst_hunger_thirst_dmg_easy">
+		<text>Лёгкий</text>
+	</string>
+	<string id="ui_mcm_lst_hunger_thirst_dmg_normal">
+		<text>Обычный</text>
+	</string>
+	<string id="ui_mcm_lst_hunger_thirst_dmg_hard">
+		<text>Сложный</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_custom_balance">
+		<text>Своя настройка баланса</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_custom_balance_desc">
+		<text>Выкл.: всё решает пресет. Вкл.: появляются ползунки и решают они.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_water_start">
+		<text>Урон от жажды: запас воды ниже (%)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_water_start_desc">
+		<text>Вы теряете здоровье, пока запас воды в организме ниже этого значения. 100% = только что попили, 0% = максимальная жажда. Больше = урон начинается раньше. В G.A.M.M.A. значок жажды появляется при 80%, становится жёлтым при 60%, оранжевым при 40% и красным при 20%.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_thirst_damage">
+		<text>Сила урона от жажды (x)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_thirst_damage_desc">
+		<text>Как быстро жажда отнимает здоровье по сравнению с G.A.M.M.A. при 60 FPS. При 1: около 16% здоровья в минуту при запасе воды 40% и 33% при 0%. 0 = жажда никогда не отнимает здоровье.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_food_start">
+		<text>Урон от голода: сытость ниже (%)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_food_start_desc">
+		<text>Вы теряете здоровье, пока сытость ниже этого значения. 100% = сыт, 0% = истощение. Больше = урон начинается раньше. Урон растёт от нуля на этом уровне до максимума при 0%.</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_hunger_damage">
+		<text>Сила урона от голода (x)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_hunger_damage_desc">
+		<text>Как быстро голод отнимает здоровье по сравнению с G.A.M.M.A. При 1: до 3,6% здоровья за игровой час при сытости 0%. 0 = голод не отнимает здоровье, кроме случаев, когда время проходит сразу и без сна (чтение, быстрое перемещение).</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_debug_title">
+		<text>Отладка</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_sleep_title">
+		<text>Сон</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_sleep_required">
+		<text>Усталость, нужная для сна (%)</text>
+	</string>
+	<string id="ui_mcm_hunger_thirst_dmg_sleep_required_desc">
+		<text>Насколько нужно устать, чтобы игра разрешила лечь спать. Меньше = можно спать раньше; 0 = в любой момент. 50 — стандартное значение. Правила про укрытие, кровотечение и радиацию действуют как прежде. При высоких значениях усталость начинает мешать ещё до того, как можно лечь спать: выше 62,5% расходуется выносливость, выше 75% мутнеет зрение.</text>
+	</string>
+</string_table>

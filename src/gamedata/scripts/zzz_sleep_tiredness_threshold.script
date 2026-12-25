@@ -1,0 +1,54 @@
+-- Sleep, Hunger and Thirst Rebalance by Expand: how tired the actor must be to sleep
+-- The sleep dialog refuses while actor_status_sleep.get_last_sleep() < 5000 (of 10000), a hardcoded number.
+-- Instead of replacing ui_sleep_dialog (several mods ship it), its two checks are wrapped: only while they run,
+-- get_last_sleep answers on the side of 5000 that matches the player's own threshold.
+
+DEFAULT_REQUIRED = 50 -- percent, same as the stock 5000
+
+local STOCK_LIMIT = 5000
+local patched = false
+
+local function required_sleepiness()
+	local percent = ui_mcm and ui_mcm.get("hunger_thirst_dmg/sleep_required")
+	return (percent or DEFAULT_REQUIRED) * 100
+end
+
+local function wrap_check(method)
+	local original = ui_sleep_dialog.UISleep[method]
+	if not original then
+		printf("![STT] UISleep.%s not found, not patched", method)
+		return
+	end
+	ui_sleep_dialog.UISleep[method] = function(self, ...)
+		local get_last_sleep = actor_status_sleep and actor_status_sleep.get_last_sleep
+		if not get_last_sleep then
+			return original(self, ...)
+		end
+		local function restore(...)
+			actor_status_sleep.get_last_sleep = get_last_sleep
+			return ...
+		end
+		-- The check reads sleepiness once, at its top: put the real function back on that read,
+		-- so an error later in the method can't leave ours in place.
+		actor_status_sleep.get_last_sleep = function()
+			restore()
+			local value = get_last_sleep() or 0
+			if value >= required_sleepiness() then
+				return math.max(value, STOCK_LIMIT)
+			end
+			return math.min(value, STOCK_LIMIT - 1)
+		end
+		return restore(original(self, ...))
+	end
+end
+
+function on_game_start()
+	if patched then return end
+	if not (ui_sleep_dialog and ui_sleep_dialog.UISleep) then
+		printf("![STT] ui_sleep_dialog not found, not patched")
+		return
+	end
+	patched = true
+	wrap_check("TestAndShow")
+	wrap_check("OnButtonSleep")
+end
