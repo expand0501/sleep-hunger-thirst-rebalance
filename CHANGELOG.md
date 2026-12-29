@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0
+
+- First public release. Same as 0.1.1.
+- Replaces Hunger and Thirst Damage Thresholds, Medical Hunger and Thirst Penalties and Sleep Tiredness Threshold.
+
 ## 0.1.1
 
 - Fixed: sleeping hungry gave health on Easy (up to about 14% for 8 h) and took extra health on Hard (up to about 25%), where it

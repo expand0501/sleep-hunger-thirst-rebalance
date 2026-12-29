@@ -1,4 +1,4 @@
-Sleep, Hunger and Thirst Rebalance 0.1.1 by Expand
+Sleep, Hunger and Thirst Rebalance 1.0.0 by Expand
 
 For S.T.A.L.K.E.R. Anomaly G.A.M.M.A.
 
@@ -32,5 +32,6 @@ COMPATIBILITY
 - A DLTX patch loaded later for the same medical item keys overrides the installer choice.
 
 VERSION HISTORY
+1.0.0: first public release.
 0.1.1: fixed: sleeping hungry gave health on Easy and took extra health on Hard; on Hard it could kill.
 0.1.0: first version; combines the three mods above.

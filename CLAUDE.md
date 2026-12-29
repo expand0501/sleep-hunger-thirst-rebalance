@@ -43,4 +43,4 @@ Goal: one mod for survival needs (Expand, 2026-12-25). Merges `hunger-thirst-dam
 
 - Hunger and Thirst Damage Thresholds 1.0.0 (public) still has the sleep bug fixed in 0.1.1; this mod is to replace it.
 - Tested automatically only (`docs/history.md`). By Expand: MCM page by hand, a real sleep, installer options in MO2.
-- Old mods' repositories: no "moved" note yet; new repository not created (public or private is Expand's call).
+- Old public repositories (`hunger-thirst-damage`, `medical-hunger-penalty`): no "moved" note yet.
