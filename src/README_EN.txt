@@ -1,4 +1,4 @@
-Sleep, Hunger and Thirst Rebalance 0.1.0 by Expand
+Sleep, Hunger and Thirst Rebalance 0.1.1 by Expand
 
 For S.T.A.L.K.E.R. Anomaly G.A.M.M.A.
 
@@ -9,8 +9,9 @@ WHAT IT DOES
      Normal: thirst below 40% water left, hunger below 20% food left.
      Hard:   thirst below 50% water left (x1.7), hunger below 30% food left (x1.85).
    "Custom balance" shows sliders for all four values.
-   Thirst takes health and stamina equally fast at any FPS. The mod's extra hunger damage during sleep can't take
-   you below 10% health. Time skips without sleep always cost G.A.M.M.A.'s own hunger damage.
+   Thirst takes health and stamina equally fast at any FPS. Hunger takes no health while you sleep, on any preset
+   (as in G.A.M.M.A.); you still wake up hungrier. Time skips without sleep that are longer than 10 minutes cost
+   G.A.M.M.A.'s own hunger damage.
 2. Sleep threshold (MCM): how tired you must be before you can sleep, 0-100%, default 50 (= G.A.M.M.A.). With a
    high value you get the stamina drain (above 62.5%) and the blur (above 75%) before you are allowed to sleep.
 3. Medical penalties (installer): hunger and thirst penalties of medical items and drugs unchanged, or reduced by
@@ -31,4 +32,5 @@ COMPATIBILITY
 - A DLTX patch loaded later for the same medical item keys overrides the installer choice.
 
 VERSION HISTORY
+0.1.1: fixed: sleeping hungry gave health on Easy and took extra health on Hard; on Hard it could kill.
 0.1.0: first version; combines the three mods above.

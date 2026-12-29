@@ -1,5 +1,5 @@
 -- Presets of hunger_thirst_dmg.script played through without the game: start levels, time from full health to death,
--- the 10% health floor of time skips. GAMMA's thirst script and the engine's hunger are small models of the real code.
+-- sleep, time skips. GAMMA's thirst script and the engine's hunger are small models of the real code.
 local T = require("harness")
 
 local VH, SC, V_SAT = 0.00001, 0.2, 0.000019 -- GAMMA's actor_condition: satiety_health_v, satiety_critical, satiety_v
@@ -99,59 +99,62 @@ T.test("Normal hunger adds nothing to the engine's", function()
 		T.near(w.health, 0.5, 1e-12)
 	end
 end)
-T.test("8 h sleep on Hard: full extra damage down to 10% health, whether the engine's part comes before or after our update", function()
-	for _, engine_first in ipairs({ true, false }) do
-		for _, start in ipairs({ 1, 0.5, 0.35, 0.2 }) do
-			local w = world({ sat = 0.1, cfg = { balance = "hard" } })
-			local gdt = 8 * 3600
-			w.health = start
-			w.hunger()
-			w.time = gdt
-			w.cb.actor_on_sleep(8)
-			T.eq(w.health, start, "damage added at the sleep itself")
-			local function engine_step() w.sat = 0 w.health = w.health + engine(0) * gdt end
-			if engine_first then engine_step() end
-			w.tg = 250
-			w.hunger()
-			if not engine_first then engine_step() end
-			local alone = w.health
-			T.near(alone, start + engine(0) * gdt, 1e-9, "we changed health before the engine did")
-			w.tg = 500
-			w.hunger()
-			T.near(w.health, math.min(alone, math.max(0.1, start + 1.85 * engine(0) * gdt)), 1e-9, "from " .. start)
-			local after = w.health
-			for i = 3, 6 do w.tg = i * 250 w.hunger() end
-			T.near(w.health, after, 1e-9, "skip applied twice")
+-- One long sleep in the real order (ui_sleep_dialog): hide the UI, time change, actor_on_sleep, wake animation, show the UI.
+-- While the UI is hidden the engine lowers food but holds back every health change (AF_GODMODE_RT); change_health queues.
+local function sleep_through(cfg, food, start, engine_first)
+	local w, queued = world({ sat = food, cfg = cfg }), 0
+	w.actor.change_health = function(_, v) queued = queued + v end
+	local function frame(dt)
+		local function engine_step()
+			w.sat = math.max(0, w.sat - V_SAT_SLEEP * dt)
+			if w.env._HUD_STATE == false then return end
+			w.health = math.min(1, w.health + queued + engine(w.sat) * dt)
+			queued = 0
+		end
+		w.tg = w.tg + 250
+		if engine_first then engine_step() end
+		w.hunger()
+		if not engine_first then engine_step() end
+	end
+	w.env._HUD_STATE = true
+	w.health = start
+	frame(0)
+	w.env._HUD_STATE = false
+	frame(0)
+	w.time = w.time + 8 * 3600
+	if w.cb.actor_on_sleep then w.cb.actor_on_sleep(8) end
+	frame(8 * 3600)
+	for _ = 1, 32 do w.time = w.time + 1.5 frame(1.5) end
+	w.env._HUD_STATE = true
+	for _ = 1, 4 do frame(0) end
+	return w.health
+end
+local ALL = { { balance = "easy" }, { balance = "normal" }, { balance = "hard" }, { custom_balance = true, hunger_damage = 0 },
+	{ custom_balance = true, food_start = 100, hunger_damage = 5 } }
+T.test("8 h sleep: hunger never changes health, like GAMMA, on every setting", function()
+	for i, cfg in ipairs(ALL) do
+		for _, food in ipairs({ 0, 0.1, 0.27, 0.42, 1 }) do
+			for _, start in ipairs({ 0.05, 0.5 }) do
+				for _, engine_first in ipairs({ true, false }) do
+					T.near(sleep_through(cfg, food, start, engine_first), start, 1e-9, "setting " .. i .. ", food " .. food)
+				end
+			end
 		end
 	end
 end)
-T.test("8 h sleep with milder settings than GAMMA: only our damage, even when the engine's alone would kill", function()
-	local cases = {
-		{ cfg = { balance = "easy" }, mult = 0.7 },
-		{ cfg = { custom_balance = true, food_start = 20, hunger_damage = 0 }, mult = 0 },
-		{ cfg = { custom_balance = true, food_start = 0, hunger_damage = 1 }, mult = 0 },
-	}
-	for _, c in ipairs(cases) do
-		for _, start in ipairs({ 1, 0.5, 0.25 }) do
-			local w = world({ sat = 0.1, cfg = c.cfg })
-			local gdt, queued = 8 * 3600, 0
-			w.actor.change_health = function(_, v) queued = queued + v end
-			local function engine_step(dt) -- one sum, like CEntityCondition::UpdateCondition
-				w.sat = math.max(0, w.sat - V_SAT_SLEEP * dt)
-				w.health = math.min(1, w.health + queued + engine(w.sat) * dt)
-				queued = 0
-				T.ok(w.health > 0, "died in sleep from " .. start)
-			end
-			w.health = start
-			w.hunger()
-			w.time = gdt
-			w.cb.actor_on_sleep(8)
-			w.tg = 250
-			w.hunger()
-			engine_step(gdt)
-			for i = 2, 6 do w.tg = i * 250 w.hunger() engine_step(0) end
-			T.near(w.health, start + c.mult * engine(0) * gdt, 1e-9, "from " .. start)
-		end
+T.test("UI hidden while awake (cutscene): the engine takes nothing, neither do we; normal again afterwards", function()
+	for _, cfg in ipairs(ALL) do
+		local w = world({ sat = 0.05, cfg = cfg })
+		w.health = 0.5
+		w.env._HUD_STATE = true
+		w.hunger()
+		w.env._HUD_STATE = false
+		for _ = 1, 240 do w.tg, w.time = w.tg + 250, w.time + 1.5 w.hunger() end
+		T.near(w.health, 0.5, 1e-9)
+		w.env._HUD_STATE = true
+		w.tg, w.time = w.tg + 250, w.time + 1.5
+		w.hunger()
+		T.eq(w.health ~= 0.5, cfg.balance ~= "normal", "correction after the cutscene")
 	end
 end)
 T.test("time skip without sleep: health stays as the engine or the Flash anomaly left it", function()
@@ -177,16 +180,6 @@ T.test("time skip without sleep: health stays as the engine or the Flash anomaly
 				T.near(w.health, want + (mult - 1) * engine(0) * 30, 1e-9, "normal correction after the skip")
 			end
 		end
-	end
-end)
-T.test("8 h sleep: Normal and Hard queue nothing at the sleep itself", function()
-	for _, preset in ipairs({ "normal", "hard" }) do
-		local w = world({ sat = 0.1, cfg = { balance = preset } })
-		w.health = 0.5
-		w.hunger()
-		w.time = 8 * 3600
-		w.cb.actor_on_sleep(8)
-		T.near(w.health, 0.5, 1e-9, preset)
 	end
 end)
 T.test("switches off: GAMMA's thirst function runs, hunger untouched", function()

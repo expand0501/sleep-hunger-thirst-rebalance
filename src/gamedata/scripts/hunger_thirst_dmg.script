@@ -23,7 +23,8 @@
 --   change that value. We compute the engine's satiety health change from the
 --   exported V_SatietyHealth / SatietyCritical and add the difference to the
 --   drain we want (per game second, like the engine). Normal preset = exactly
---   the engine's behavior.
+--   the engine's behavior. While the UI is hidden (sleep, cutscenes) the engine
+--   changes no health from satiety, so neither do we.
 --
 -- Log tag: [HTD]
 --------------------------------------------------------------------------------
@@ -54,7 +55,6 @@ for key, value in pairs(presets.normal) do defaults[key] = value end
 
 local INTERVAL = 250         -- ms between updates
 local SKIP_DT = 600          -- game s in one update: more is a time skip (sleep, reading, fast travel)
-local SKIP_MIN_HEALTH = 0.1  -- hunger damage added by us for a sleep stops here
 local MAX_REAL_DT = 1        -- s, cap after pauses and loading
 -- GAMMA drains a fixed amount in the first frame after 100 ms: every 7th frame at 60 FPS, not every 6th
 local GAMMA_60FPS = 6 / 7
@@ -97,7 +97,6 @@ local chk_acc                    -- game seconds since last thirst step (saved)
 local hunger_next = 0
 local hunger_prev_time
 local hunger_prev_s
-local hunger_sleep              -- after a sleep: 1 = wait one update, 2 = add our damage for it now
 local c_vh, c_sc                 -- engine satiety_health_v / satiety_critical (read per load)
 
 local thirst_dbg_next, hunger_dbg_next = 0, 0
@@ -314,21 +313,15 @@ local function hunger_update(actor, tg)
 	local s = cond:GetSatiety()
 	local now = game.get_game_time()
 	local prev_time, prev_s = hunger_prev_time, hunger_prev_s
-	-- sleep: wait one update, so that the engine has applied its own hunger and damage for it
-	if hunger_sleep == 1 then
-		hunger_sleep = 2
-		return
-	end
-	local slept = hunger_sleep == 2
-	hunger_sleep = nil
 	hunger_prev_time, hunger_prev_s = now, s
 	if not prev_time then return end
 
 	local gdt = now:diffSec(prev_time)
-	if gdt <= 0 or god_mode() then return end
-	-- Any other time skip keeps the engine's damage: its source may set health back afterwards (the Flash anomaly of
+	-- hidden UI: xr_effects.disable_ui also sets the engine's AF_GODMODE_RT, which holds back its hunger damage
+	if gdt <= 0 or god_mode() or _HUD_STATE == false then return end
+	-- A time skip keeps the engine's damage: its source may set health back afterwards (the Flash anomaly of
 	-- Dynamic Anomalies Overhaul does), and then there is nothing left to correct.
-	if gdt > SKIP_DT and not slept then return end
+	if gdt > SKIP_DT then return end
 
 	-- average satiety over the step (not across eating, where it jumps)
 	local sa = s
@@ -336,11 +329,6 @@ local function hunger_update(actor, tg)
 
 	local e = engine_rate(sa)
 	local corr = (wanted_rate(sa, e) - e) * gdt
-	if corr < 0 and slept then
-		local room = actor.health - SKIP_MIN_HEALTH
-		if room < 0 then room = 0 end
-		if corr < -room then corr = -room end
-	end
 	if corr ~= 0 then
 		actor:change_health(corr)
 		hunger_dbg_hp = hunger_dbg_hp - corr
@@ -352,35 +340,6 @@ local function hunger_update(actor, tg)
 			s * 100, hunger_sat * 100, c_sc * 100, hunger_dbg_hp, DEBUG_PERIOD / 1000)
 		hunger_dbg_hp = 0
 	end
-end
-
--- Sleep: sent right after the time change, before the engine applies its hunger damage for the whole sleep in one sum.
--- When we take less than the engine, our part has to be in that sum, or the engine's part alone could kill.
--- (When we take more, hunger_update adds it later and stops at SKIP_MIN_HEALTH.)
-local function actor_on_sleep()
-	local actor = db.actor
-	if not (enabled and hunger_on and c_vh and hunger_prev_time) or hunger_sleep then return end
-	if not (actor and actor:alive()) or god_mode() then return end
-	local ca = actor:cast_Actor()
-	local cond = ca and ca:conditions()
-	if not cond then return end
-
-	local now = game.get_game_time()
-	local gdt = now:diffSec(hunger_prev_time)
-	if gdt <= SKIP_DT then return end
-	-- the engine lowers satiety first and uses the result for the damage
-	local s = cond:GetSatiety() - (tonumber(cond:V_Satiety()) or 0) * gdt
-	if s < 0 then s = 0 end
-	local e = engine_rate(s)
-	local corr = (wanted_rate(s, e) - e) * gdt
-	if corr <= 0 then
-		hunger_sleep = 1
-		return
-	end
-
-	actor:change_health(corr)
-	hunger_dbg_hp = hunger_dbg_hp - corr
-	hunger_prev_time, hunger_prev_s = now, s
 end
 
 local function actor_on_update()
@@ -446,7 +405,7 @@ end
 --------------------------------------------------------------------------------
 local function reset_runtime()
 	thirst_next, thirst_last_tg, thirst_prev_time = 0, nil, nil
-	hunger_next, hunger_prev_time, hunger_prev_s, hunger_sleep = 0, nil, nil, nil
+	hunger_next, hunger_prev_time, hunger_prev_s = 0, nil, nil
 	thirst_dbg_next, hunger_dbg_next = 0, 0
 	thirst_dbg_hp, hunger_dbg_hp = 0, 0
 end
@@ -489,7 +448,6 @@ function on_game_start()
 	apply_options()
 	install_patch()
 	RegisterScriptCallback("actor_on_update", actor_on_update)
-	RegisterScriptCallback("actor_on_sleep", actor_on_sleep)
 	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
 	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)
 	RegisterScriptCallback("save_state", save_state)
